@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Auto-Apply | Document Vault</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f3f4f6; color: #1f2937; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+        .navbar { background-color: #ffffff; border-bottom: 1px solid #e5e7eb; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); }
+        .card-custom { background: #ffffff; border: 1px solid #e5e7eb; border-radius: 8px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        .form-label { font-size: 0.85rem; font-weight: 600; color: #4b5563; text-transform: uppercase; letter-spacing: 0.02em; }
+        .form-control, .form-select { border-color: #d1d5db; border-radius: 6px; padding: 0.6rem 0.75rem; }
+        .form-control:focus, .form-select:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2); }
+        .btn-primary-custom { background-color: #2563eb; border-color: #2563eb; color: #ffffff; font-weight: 600; }
+        .btn-primary-custom:hover { background-color: #1d4ed8; border-color: #1d4ed8; color: #ffffff; }
+        .doc-badge { background-color: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; font-weight: 600; font-size: 0.8rem; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg pt-3 pb-3 mb-5">
+    <div class="container">
+        <a class="navbar-brand fs-6 fw-bold text-muted" href="/dashboard">
+            &larr; Back to Dashboard
+        </a>
+    </div>
+</nav>
+
+<div class="container" style="max-width: 800px;">
+    <div class="card-custom mb-5 overflow-hidden">
+
+        <!-- Header -->
+        <div class="bg-light px-4 py-3 border-bottom">
+            <h5 class="mb-0 fw-bold text-dark">Document Vault</h5>
+            <p class="text-muted small mb-0 mt-1">Upload your documents and tag them. The AI will automatically inject the right file when applying.</p>
+        </div>
+
+        <div class="p-4 p-md-5">
+            <!-- File Upload Form (enctype is very important for files!) -->
+            <form action="/upload-document" method="post" enctype="multipart/form-data" class="row g-4 mb-5 pb-4 border-bottom">
+
+                <div class="col-md-5">
+                    <label class="form-label">Document Tag</label>
+                    <select name="documentType" class="form-select" required>
+                        <option value="" disabled selected>Select what this is...</option>
+                        <option value="Resume">Resume</option>
+                        <option value="Cover Letter">Cover Letter</option>
+                        <option value="10th Marksheet">10th Marksheet</option>
+                        <option value="12th Marksheet">12th Marksheet</option>
+                        <option value="College Transcript">College Transcript</option>
+                        <option value="ID Proof">ID Proof</option>
+                        <option value="Portfolio">Portfolio</option>
+                    </select>
+                </div>
+
+                <div class="col-md-7">
+                    <label class="form-label">Select File (PDF, DOCX)</label>
+                    <input type="file" name="file" class="form-control" accept=".pdf,.doc,.docx" required>
+                </div>
+
+                <div class="col-12 text-end mt-4">
+                    <button type="submit" class="btn btn-primary-custom px-4 py-2">
+                        Upload Document
+                    </button>
+                </div>
+            </form>
+
+
+            <!-- Uploaded Documents List -->
+            <h6 class="fw-bold text-dark mb-3">Available Documents</h6>
+            <div class="list-group">
+                <div th:each="doc : ${documents}" class="list-group-item d-flex justify-content-between align-items-center py-3">
+                    <div>
+                        <span class="badge doc-badge rounded-pill px-3 py-2 me-2" th:text="${doc.documentsType}">Resume</span>
+                        <span class="text-dark fw-medium" th:text="${doc.fileName}">file.pdf</span>
+                    </div>
+
+                    <!-- 🗑️ NAYA DELETE BUTTON YAHAN HAI -->
+                    <form th:action="@{/delete-document/{id}(id=${doc.id})}" method="post" onsubmit="return confirm('Are you sure you want to delete this document?');">
+                        <button type="submit" class="btn btn-sm btn-outline-danger px-3">
+                            Delete
+                        </button>
+                    </form>
+                </div>
+
+                <div th:if="${#lists.isEmpty(documents)}" class="list-group-item text-center text-muted py-4 bg-light">
+                    No documents uploaded yet.
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+</body>
+</html>
