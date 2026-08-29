@@ -92,10 +92,22 @@ public class GeminiAgentService {
 
     /** Build compact one-liner profile */
     /** Profile is already compact — just add rules, no processing needed */
-    private String buildCompactProfile() {
-        return profileConfig.getSystemInstruction() + "\n" + CandidateProfileConfig.AI_RULES;
-    }
+    // ★ TWO profiles — one for chatbot (no rules), one for form fields (with rules)
+    private String compactProfileData;      // Profile only — NO rules
+    private String compactProfileWithRules; // Profile + rules — for form fields
 
+    private String buildCompactProfile() {
+        // Profile data only (NO AI_RULES)
+        compactProfileData = profileConfig.getSystemInstruction();
+
+        // Profile + rules (for form field resolution)
+        compactProfileWithRules = compactProfileData + "\n" + CandidateProfileConfig.AI_RULES;
+
+        System.out.println("📋 Profile data: " + compactProfileData.length() + " chars");
+        System.out.println("📋 Profile + rules: " + compactProfileWithRules.length() + " chars");
+
+        return compactProfileData;  // ★ Return profile-only by default
+    }
     // ═════════════════════════════════════════════════════
     // MODEL DETECTION
     // ═════════════════════════════════════════════════════
@@ -192,7 +204,8 @@ public class GeminiAgentService {
                     "15. Are you married?"
             ));
 
-            String prompt = "Candidate profile: " + compactProfile + "\n\n"
+            // ★ FIX: Use compactProfileData (NO "Return JSON" rule)
+            String prompt = "Candidate profile: " + compactProfileData + "\n\n"
                     + "Answer these questions in 1-3 words each.\n"
                     + "Return a FLAT JSON object. Keys = question text, values = short answer.\n"
                     + "DO NOT wrap in any key like 'question_text'.\n"
@@ -354,7 +367,8 @@ public class GeminiAgentService {
                         .map(UserDocument::getDocumentsType)
                         .collect(Collectors.joining(","));
 
-                String systemMsg = compactProfile + " | DOCUMENTS: [" + docTags + "]";
+                // ★ FIX: Use compactProfileWithRules (form fields NEED JSON rule)
+                String systemMsg = compactProfileWithRules + " | DOCUMENTS: [" + docTags + "]";
                 String userMsg = "Fill these form fields. Return ONLY JSON {\"identifier\": \"value\"}:\n" + fieldsJson;
 
                 String response = callGroq(
@@ -404,29 +418,30 @@ public class GeminiAgentService {
         if (chatbotCache.containsKey(cacheKey)) {
             String cached = chatbotCache.get(cacheKey);
             System.out.println("💾 Cache HIT: \"" + question + "\" → " + cached);
-            return matchWithOptions(cached, options);  // ★ FIX: match with options
+            return matchWithOptions(cached, options);
         }
 
-        // 2. ★ FUZZY CACHE CHECK (contains) — CRITICAL for cache hit rate!
+        // 2. FUZZY CACHE CHECK
         for (String key : chatbotCache.keySet()) {
             if (cacheKey.contains(key) || key.contains(cacheKey)) {
                 String cached = chatbotCache.get(key);
                 System.out.println("💾 Cache FUZZY HIT: \"" + question + "\" → " + cached);
-                return matchWithOptions(cached, options);  // ★ FIX: match with options
+                return matchWithOptions(cached, options);
             }
         }
 
         // 3. CACHE MISS → Call Groq
         System.out.println("🤖 Cache MISS — asking Groq: " + question);
-        totalApiCalls++;  // ★ Track API call
+        totalApiCalls++;
         try {
-            String prompt = "Candidate: " + compactProfile + "\n\n"
+            // ★ FIX: Use compactProfileData (NO "Return JSON" rule!)
+            String prompt = "Candidate: " + compactProfileData + "\n\n"
                     + "Chatbot asks: '" + question + "'\n";
             if (options != null && !options.isEmpty()) {
                 prompt += "Options: " + String.join(", ", options) + "\n";
-                prompt += "Reply with EXACTLY one option text. No extra words.";
+                prompt += "Reply with EXACTLY one option text. PLAIN TEXT only, NOT JSON.";
             } else {
-                prompt += "Short answer (1-3 words). Reply ONLY the answer.";
+                prompt += "Short answer (1-3 words). PLAIN TEXT only, NOT JSON. Just the value.";
             }
 
             String response = callGroq(
@@ -435,16 +450,17 @@ public class GeminiAgentService {
             );
 
             if (response == null) {
-                System.out.println("⚠️ Groq unavailable — using fallback");
                 return options != null && !options.isEmpty() ? options.get(0) : "Yes";
             }
 
             String aiResponse = extractContent(response).replaceAll("^\"|\"$", "").trim();
 
             if (aiResponse.isEmpty()) {
-                System.out.println("⚠️ Groq returned empty — using fallback");
                 return options != null && !options.isEmpty() ? options.get(0) : "Yes";
             }
+
+            // ★ SAFETY: Strip JSON if AI still returns JSON
+            aiResponse = stripJsonIfPresent(aiResponse);
 
             // 4. CACHE STORE
             chatbotCache.put(cacheKey, aiResponse);
@@ -455,6 +471,30 @@ public class GeminiAgentService {
             System.out.println("⚠️ Chatbot answer error: " + e.getMessage());
             return options != null && !options.isEmpty() ? options.get(0) : "Yes";
         }
+    }
+
+    /** ★ NEW: If AI returned JSON, extract the plain text value */
+    private String stripJsonIfPresent(String response) {
+        if (response == null || response.isEmpty()) return response;
+        response = response.trim();
+
+        // Check if it looks like JSON
+        if (response.startsWith("{") && response.endsWith("}")) {
+            try {
+                Map<String, String> jsonMap = objectMapper.readValue(response,
+                        new TypeReference<Map<String, String>>() {});
+                // Take the first non-empty value
+                for (String val : jsonMap.values()) {
+                    if (val != null && !val.isEmpty()) {
+                        System.out.println("🔄 Stripped JSON → " + val);
+                        return val;
+                    }
+                }
+            } catch (Exception ignored) {
+                // Not valid JSON, return as-is
+            }
+        }
+        return response;
     }
 
     /** Match cached answer with available options */

@@ -55,7 +55,7 @@ public class NaukriBot  extends SeleniumBaseBot implements PlateformBot{
 
             //go to page
             driver.get("https://www.naukri.com/nlogin/login");
-            System.out.println("Attemptinh login with: "+ cred.getEmail()+" Password: "+cred.getPassword());
+            System.out.println("Attemptinh login with: "+ cred.getEmail());
 
             WebElement usernameField = wait.until(ExpectedConditions.visibilityOfElementLocated(By.id("usernameField")));
             usernameField.click();
